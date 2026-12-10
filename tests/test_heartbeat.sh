@@ -64,8 +64,20 @@ within() {
 heartbeat_alive() {
     [ -s "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null
 }
+# Any report.sh this harness started with a mode flag: a heartbeat, or the
+# detached child a --wait forked that is not yet one. That child is forked
+# before --wait returns, so once this finds nothing it cannot come back.
+heartbeat_running() {
+    pgrep -f -- "$SCRIPT --" >/dev/null 2>&1
+}
+# A --wait returns before its heartbeat has claimed the session. Clearing the
+# directory without waiting lets that claim land between rm's read of it and
+# its rmdir, and rm fails with "Directory not empty" (seen once in CI). Wait
+# for every heartbeat to be gone first; a killed one exits when its sleep or
+# curl returns, so the bound covers both.
 reset_state() {
     if heartbeat_alive; then kill "$(cat "$PIDFILE")" 2>/dev/null || true; fi
+    within 50 '! heartbeat_running' || true
     rm -rf "$STATUSGUMBO_STATE_DIR"
 }
 # Seed the cache as a real tick would, then age it past the fresh window.
